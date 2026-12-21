@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rumbo Snipe</title>
+<meta name="claude:search" content="Brújula de regata para el móvil. Muestra en letras grandes el rumbo de proa en grados magnéticos y, debajo, ese rumbo más 45 y menos 45 grados. Pantalla oscura de alto contraste tipo instrumento náutico, con ajuste manual de desvío. Parecido a un compás digital de vela ligera.">
+<style>
+  :root { --bg:#050b14; --fg:#f4f7fb; --dim:#7d8ea3; --acc:#ffd23f; --line:#1c2a3b; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; min-height:100dvh;
+    padding:max(env(safe-area-inset-top),10px) 12px max(env(safe-area-inset-bottom),10px); }
+  .main { flex:1.5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border-bottom:2px solid var(--line); min-height:0; }
+  .label { font-size:clamp(14px,4vw,22px); letter-spacing:.2em; text-transform:uppercase; color:var(--dim); }
+  .big { font-weight:800; font-variant-numeric:tabular-nums; line-height:1; color:var(--acc);
+    font-size:min(40vw,30vh); }
+  .big small { font-size:.35em; vertical-align:top; margin-left:.05em; }
+  .row { flex:1; display:flex; min-height:0; }
+  .cell { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .cell + .cell { border-left:2px solid var(--line); }
+  .mid { font-weight:700; font-variant-numeric:tabular-nums; line-height:1; font-size:min(20vw,14vh); }
+  .mid small { font-size:.4em; vertical-align:top; }
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:8px;
+    color:var(--dim); font-size:15px; }
+  .bar button { background:#0e1a2a; color:var(--fg); border:1px solid var(--line); border-radius:10px;
+    font-size:20px; min-width:48px; height:44px; padding:0 12px; }
+  .off { display:flex; align-items:center; gap:8px; }
+  .heel { padding:10px 0 2px; border-top:2px solid var(--line); }
+  .hbar { position:relative; height:44px; border-radius:10px; background:#0e1a2a; border:1px solid var(--line); overflow:hidden; }
+  .hfill { position:absolute; top:0; bottom:0; width:0; left:50%; transition:width .12s linear, left .12s linear; }
+  .hmid { position:absolute; top:0; bottom:0; left:50%; width:3px; margin-left:-1.5px; background:var(--fg); z-index:2; }
+  .htick { position:absolute; top:12px; bottom:12px; width:2px; background:#32465e; z-index:1; }
+  .hrow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:6px; }
+  .heel .lab { color:var(--dim); font-size:15px; letter-spacing:.15em; text-transform:uppercase; }
+  .heel .val { font-size:48px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; text-align:center; flex:1; }
+  .heel button { background:#0e1a2a; color:var(--fg); border:1px solid var(--line); border-radius:10px;
+    font-size:15px; height:40px; padding:0 14px; }
+  .top { align-self:stretch; display:flex; justify-content:flex-start; align-items:stretch; gap:10px; height:76px; padding:2px 0 4px; }
+  #boyabtn { flex:none; }
+  #cd { flex:1; display:flex; gap:6px; min-width:0; }
+  #cdtime { flex:1; min-width:0; background:#0e1a2a; color:#b8c4d2; border:2px solid #2a3b52; border-radius:14px;
+    font-size:clamp(34px,11.5vw,48px); font-weight:800; font-variant-numeric:tabular-nums; padding:0; transition:font-size .2s; }
+  #cdgear { flex:none; width:56px; background:#0e1a2a; color:var(--fg); border:2px solid #2a3b52; border-radius:14px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0; line-height:1; }
+  #cdgear b { font-size:34px; font-weight:800; }
+  #cdgear small { font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin-top:2px; }
+  #cdgear:active { background:#1b3350; }
+  #cd.run #cdtime { color:#ff4d4d; border-color:#ff4d4d; background:#2a0a10; font-size:clamp(48px,16vw,68px); }
+  #boyabtn { background:#0e1a2a; color:#ff9f1a; border:2px solid #ff9f1a; border-radius:14px; padding:8px 16px; text-align:left;
+    line-height:1.05; }
+  #boyabtn small { display:block; font-size:13px; letter-spacing:.15em; text-transform:uppercase; opacity:.9; }
+  #boyabtn b { font-size:clamp(30px,10vw,46px); font-variant-numeric:tabular-nums; }
+  #cdsheet { position:fixed; inset:0; z-index:8; display:none; flex-direction:column; gap:10px; background:#050b14;
+    padding:max(env(safe-area-inset-top),10px) 10px max(env(safe-area-inset-bottom),10px); }
+  #sheettime { text-align:center; color:var(--fg); font-weight:800; font-size:min(14vw,7vh); line-height:1; font-variant-numeric:tabular-nums; padding-top:2px; }
+  #cdsheet .sgrid { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:10px; min-height:0; }
+  #cdsheet .sgrid button { background:#0e1a2a; color:var(--fg); border:3px solid #2a3b52; border-radius:20px;
+    font-size:min(11vw,7vh); font-weight:800; }
+  #cdsheet .sgrid button:active { background:#1b3350; }
+  #cdsheet .srow { display:flex; gap:10px; height:18vh; min-height:80px; }
+  #cdsheet .srow button { border-radius:20px; font-weight:800; }
+  #sheet5 { flex:1; background:#0e1a2a; color:var(--fg); border:3px solid #2a3b52; font-size:min(6.5vw,4vh); }
+  #sheetclose { flex:1.6; background:#c0182d; color:#fff; border:3px solid #ff6b7d; font-size:min(10vw,6vh); }
+  #sheetclose:active { background:#8f1021; }
+  #pad { position:fixed; inset:0; background:var(--bg); z-index:10; display:none; flex-direction:column;
+    padding:max(env(safe-area-inset-top),10px) 10px max(env(safe-area-inset-bottom),10px); gap:10px; }
+  #pad .ptitle { text-align:center; color:var(--dim); letter-spacing:.2em; text-transform:uppercase; font-size:18px; }
+  #padval { text-align:center; font-weight:800; font-size:min(30vw,18vh); color:var(--acc); line-height:1;
+    font-variant-numeric:tabular-nums; min-height:1.1em; }
+  #padval.err { color:#ff5a5a; }
+  #pad .grid { flex:1; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; min-height:0; }
+  #pad .grid button { background:#0e1a2a; color:var(--fg); border:2px solid var(--line); border-radius:18px;
+    font-size:min(16vw,10vh); font-weight:700; }
+  #pad .grid button:active { background:#1b3350; }
+  #pad .ok { background:#1f7a3d !important; border-color:#2ecc71 !important; }
+  #pad .del { background:#3a1620 !important; }
+  #pad .clear { background:#c0182d; color:#fff; border:0; border-radius:14px; font-size:22px; font-weight:700; height:56px; }
+  #pad .cancel { background:#0e1a2a; color:var(--dim); border:1px solid var(--line); border-radius:14px;
+    font-size:20px; height:52px; }
+  #msg { text-align:center; color:var(--dim); font-size:15px; padding:6px 4px; }
+  #start { position:fixed; inset:0; background:rgba(5,11,20,.96); display:none; align-items:center;
+    justify-content:center; flex-direction:column; gap:18px; z-index:5; text-align:center; padding:24px; }
+  #start button { background:var(--acc); color:#111; border:0; border-radius:14px; font-size:26px;
+    font-weight:700; padding:18px 36px; }
+  #warn { color:#ff8a65; }
+</style>
+</head>
+<body>
+  <div class="main">
+    <div class="top"><button id="boyabtn"><small>Rumbo a boya</small><b id="boyav">---</b></button>
+      <div id="cd">
+        <button id="cdtime">5:00</button>
+      </div>
+    </div>
+    <div class="label">Rumbo de proa</div>
+    <div class="big"><span id="hdg">---</span><small>°</small></div>
+  </div>
+  <div class="row">
+    <div class="cell"><div class="label">Boya − 45°</div><div class="mid"><span id="minus">---</span><small>°</small></div></div>
+    <div class="cell"><div class="label">Boya + 45°</div><div class="mid"><span id="plus">---</span><small>°</small></div></div>
+  </div>
+  <div class="heel">
+    <div class="hbar">
+      <div class="htick" style="left:6.5%"></div><div class="htick" style="left:21%"></div><div class="htick" style="left:31%"></div>
+      <div class="htick" style="left:69%"></div><div class="htick" style="left:79%"></div><div class="htick" style="left:93.5%"></div>
+      <div class="hfill" id="hfill"></div><div class="hmid"></div>
+    </div>
+    <div class="hrow">
+      <span class="lab">Escora</span>
+      <span class="val" id="heelv">---</span>
+      <button id="zero">Poner a cero</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div class="bar">
+    <span style="opacity:.5;font-size:13px">v14</span>
+    <span class="off">Ajuste <button id="dn" aria-label="Restar un grado">−</button>
+      <b id="offv">0</b>° <button id="up" aria-label="Sumar un grado">+</button></span>
+  </div>
+
+  <div id="cdsheet">
+    <div id="sheettime">5:00</div>
+    <div class="sgrid">
+      <button data-s="-60">−1 min</button><button data-s="60">+1 min</button>
+      <button data-s="-1">−1 s</button><button data-s="1">+1 s</button>
+    </div>
+    <div class="srow"><button id="sheet5">Poner 5:00</button><button id="sheetclose">Cerrar</button></div>
+  </div>
+
+  <div id="pad">
+    <div class="ptitle">Rumbo a boya</div>
+    <div id="padval">---</div>
+    <div class="grid">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="del" data-k="del">⌫</button><button data-k="0">0</button><button class="ok" data-k="ok">OK</button>
+    </div>
+    <button class="clear" id="padclear">Borrar boya</button>
+    <button class="cancel" id="padcancel">Cancelar</button>
+  </div>
+
+  <div id="start">
+    <div style="font-size:22px">Pon el móvil plano, con la parte de arriba hacia la proa.</div>
+    <button id="go">Activar brújula</button>
+    <div id="warn"></div>
+  </div>
+
+<script>
+(function(){
+  var $ = function(i){ return document.getElementById(i); };
+  var norm = function(x){ x = x % 360; return x < 0 ? x + 360 : x; };
+  var offset = 0;
+  try { offset = parseInt(localStorage.getItem("snipe-offset") || "0", 10) || 0; } catch(e){}
+  var sx = 0, sy = 0, have = false, lastEvt = 0, gotData = false;
+
+  function showOffset(){ $("offv").textContent = (offset > 0 ? "+" : "") + offset; }
+  showOffset();
+  function setOffset(v){
+    offset = Math.max(-45, Math.min(45, v)); showOffset();
+    try { localStorage.setItem("snipe-offset", String(offset)); } catch(e){}
+    render();
+  }
+  $("dn").onclick = function(){ setOffset(offset - 1); };
+  $("up").onclick = function(){ setOffset(offset + 1); };
+
+  var cur = null;
+  function push(h){
+    // Media circular suavizada (evita saltos en 359 -> 0)
+    var r = h * Math.PI / 180, k = have ? 0.25 : 1;
+    sx = sx * (1 - k) + Math.cos(r) * k; sy = sy * (1 - k) + Math.sin(r) * k;
+    have = true; cur = norm(Math.atan2(sy, sx) * 180 / Math.PI);
+    gotData = true; lastEvt = Date.now(); render();
+  }
+  function fmt(n){ return String(Math.round(norm(n)) % 360).padStart(3, "0"); }
+  function renderHeel(){
+    if (rawHeel === null) return;
+    heelS = heelS === null ? rawHeel : heelS + 0.25 * (rawHeel - heelS);
+    var h = heelS - (upright ? zeros.up : zeros.flat), el = $("heelv"), f = $("hfill");
+    var r = Math.round(Math.abs(h));
+    var col = r < 5 ? C_OK : (r <= 10 ? C_WARN : C_BAD); // <5 verde, 5-10 naranja, >10 rojo (cualquier lado)
+    el.textContent = String(r);
+    el.style.color = col;
+    var w = Math.pow(Math.min(Math.abs(h) / 25, 1), 0.6) * 50; // ±25° = extremo; curva que realza los primeros grados
+    f.style.background = col; f.style.width = w + "%";
+    f.style.left = h < 0 ? "50%" : (50 - w) + "%"; // estribor a la derecha, babor a la izquierda
+  }
+  $("zero").onclick = function(){
+    if (heelS === null) return;
+    if (upright) zeros.up = heelS; else zeros.flat = heelS;
+    try { localStorage.setItem("snipe-zero", JSON.stringify(zeros)); } catch(e){}
+    renderHeel();
+  };
+  function render(){
+    renderHeel();
+    if (cur === null) return;
+    var h = cur + offset;
+    $("hdg").textContent = fmt(h);
+    curH = norm(h); colorHeading();
+  }
+
+  // Rumbo del borde superior del móvil (modo plano) y de la cámara trasera (modo vertical)
+  var C_OK = "#2ecc71", C_WARN = "#ff9f1a", C_BAD = "#ff4d4d";
+  var curH = null;
+  var upright = false, rawHeel = null, heelS = null, zeros = { flat: 0, up: 0 };
+  try { var z = JSON.parse(localStorage.getItem("snipe-zero") || "null"); if (z) zeros = z; } catch(e){}
+  function fromEuler(a, b, g){
+    var d = Math.PI / 180, A = a * d, B = b * d, G = g * d;
+    var cA = Math.cos(A), sA = Math.sin(A), cB = Math.cos(B), sB = Math.sin(B), cG = Math.cos(G), sG = Math.sin(G);
+    // Modo automático con histéresis: pantalla de pie (inclinación > 55°) o plano (< 35°)
+    var tilt = Math.acos(Math.max(-1, Math.min(1, cB * cG))) / d; // ángulo entre la pantalla y la horizontal
+    if (tilt > 55) upright = true; else if (tilt < 35) upright = false;
+    var east, north;
+    if (upright) { // hacia donde apunta la parte de atrás del móvil
+      east = -cA * sG - sA * sB * cG; north = -sA * sG + cA * sB * cG;
+    } else {       // hacia donde apunta el borde de arriba
+      east = -sA * cB; north = cA * cB;
+    }
+    // Escora: giro alrededor del eje de proa. up = vector 'arriba' en ejes del móvil
+    var ux = -cB * sG, uy = sB, uz = cB * cG;
+    rawHeel = Math.atan2(ux, upright ? uy : uz) / d; // > 0 babor abajo, < 0 estribor abajo
+    return norm(Math.atan2(east, north) * 180 / Math.PI);
+  }
+  function onOrient(e){
+    if (typeof e.webkitCompassHeading === "number") { push(e.webkitCompassHeading); return; } // iOS
+    if (e.alpha === null || e.alpha === undefined) return;
+    if (e.type === "deviceorientation" && e.absolute !== true && absSeen) return;
+    push(fromEuler(e.alpha, e.beta || 0, e.gamma || 0));
+  }
+  var absSeen = false;
+  function onAbs(e){ if (e.alpha === null) return; absSeen = true; onOrient(e); }
+
+  function listen(){
+    window.addEventListener("deviceorientationabsolute", onAbs, true);
+    window.addEventListener("deviceorientation", onOrient, true);
+    keepAwake();
+    setTimeout(function(){
+      if (!gotData) $("msg").textContent =
+        "No llegan datos de la brújula. Comprueba que el navegador tenga permiso de sensores de movimiento y orientación.";
+    }, 3500);
+    setInterval(function(){
+      if (gotData && Date.now() - lastEvt > 4000) $("msg").textContent = "Sin señal de la brújula…";
+      else if (gotData) $("msg").textContent = "";
+    }, 2000);
+  }
+
+
+  // ---- Rumbo a boya (dato del comité) y rumbos de ceñida ----
+  var boya = null;
+  try { var bs = localStorage.getItem("snipe-boya"); if (bs !== null && bs !== "") boya = parseInt(bs, 10); if (isNaN(boya)) boya = null; } catch(e){}
+  function adiff(a, b){ var d = Math.abs(norm(a) - norm(b)); return d > 180 ? 360 - d : d; }
+  function colorHeading(){
+    var el = $("hdg").parentNode;
+    if (boya === null || curH === null) { el.style.color = ""; return; } // sin boya: color normal
+    var d = Math.round(Math.min(adiff(curH, boya - 45), adiff(curH, boya + 45)));
+    el.style.color = d <= 5 ? C_OK : (d <= 10 ? C_WARN : C_BAD);
+  }
+  function renderBoya(){
+    $("boyav").textContent = boya === null ? "---" : fmt(boya) + "°";
+    var sm = document.querySelectorAll(".mid small");
+    for (var q = 0; q < sm.length; q++) sm[q].style.display = boya === null ? "none" : "";
+    $("minus").textContent = boya === null ? "---" : fmt(boya - 45);
+    $("plus").textContent  = boya === null ? "---" : fmt(boya + 45);
+    colorHeading();
+  }
+  renderBoya();
+  var typed = "";
+  function showPad(){ $("padval").textContent = typed === "" ? "---" : typed; $("padval").className = ""; }
+  $("boyabtn").onclick = function(){ typed = ""; showPad(); $("pad").style.display = "flex"; };
+  $("padclear").onclick = function(){
+    boya = null; try { localStorage.removeItem("snipe-boya"); } catch(e){}
+    renderBoya(); $("pad").style.display = "none";
+  };
+  $("padcancel").onclick = function(){ $("pad").style.display = "none"; };
+  var keys = document.querySelectorAll("#pad .grid button");
+  for (var i = 0; i < keys.length; i++) keys[i].onclick = function(){
+    var k = this.getAttribute("data-k");
+    if (k === "del") { typed = typed.slice(0, -1); showPad(); return; }
+    if (k === "ok") {
+      var v = parseInt(typed, 10);
+      if (typed === "" || isNaN(v) || v < 0 || v > 360) { $("padval").className = "err"; return; }
+      boya = v % 360;
+      try { localStorage.setItem("snipe-boya", String(boya)); } catch(e){}
+      renderBoya(); $("pad").style.display = "none"; return;
+    }
+    if (typed.length < 3) { typed += k; showPad(); }
+  };
+
+
+  // ---- Cuenta atrás de salida ----
+  // Parado en 5:00: un toque arranca. Contando: un toque para, vuelve a 5:00 y abre el panel grande de ajuste.
+  var cdSet = 300, cdRun = false, cdEnd = 0, cdTimer = null, sheetT = null;
+  function mmss(t){ var m = Math.floor(t / 60), sec = t % 60; return m + ":" + (sec < 10 ? "0" : "") + sec; }
+  function cdShow(t){ $("cdtime").textContent = mmss(t); $("sheettime").textContent = mmss(t); }
+  function closeSheet(){ clearTimeout(sheetT); $("cdsheet").style.display = "none"; }
+  function armSheet(){ clearTimeout(sheetT); sheetT = setTimeout(closeSheet, 8000); } // se cierra solo a los 8 s sin tocar
+  function openSheet(){ $("cdsheet").style.display = "flex"; cdShow(cdSet); armSheet(); }
+  function cdReset(){ cdRun = false; clearInterval(cdTimer); cdSet = 300; $("cd").className = ""; cdShow(cdSet); }
+  function cdLeft(){ return Math.ceil((cdEnd - Date.now()) / 1000); }
+  cdShow(cdSet);
+  $("cdtime").onclick = function(){
+    if (cdRun) { cdReset(); openSheet(); return; }   // para, vuelve a 5:00 y abre el ajuste
+    cdRun = true; cdEnd = Date.now() + cdSet * 1000; $("cd").className = "run"; cdShow(cdSet);
+    cdTimer = setInterval(function(){
+      var r = cdLeft();
+      if (r <= 0) { clearInterval(cdTimer); closeSheet(); cdShow(0); setTimeout(cdReset, 2000); return; }
+      cdShow(r);
+    }, 200);
+  };
+  function change(d){ // el panel solo se abre con la cuenta parada
+    cdSet = Math.max(10, Math.min(5999, cdSet + d)); cdShow(cdSet); armSheet();
+  }
+  var sb = document.querySelectorAll("#cdsheet .sgrid button");
+  for (var q = 0; q < sb.length; q++) sb[q].onclick = function(){ change(parseInt(this.getAttribute("data-s"), 10)); };
+  $("sheet5").onclick = function(){ cdSet = 300; cdShow(cdSet); armSheet(); };
+  $("sheetclose").onclick = closeSheet;
+
+  // ---- Mantener la pantalla encendida ----
+  var wl = null;
+  function keepAwake(){
+    try {
+      if (navigator.wakeLock && document.visibilityState === "visible" && !wl) {
+        navigator.wakeLock.request("screen").then(function(l){
+          wl = l; l.addEventListener("release", function(){ wl = null; });
+        }).catch(function(){});
+      }
+    } catch(e){}
+  }
+  document.addEventListener("visibilitychange", keepAwake);
+  document.addEventListener("pointerdown", keepAwake, true);
+  setInterval(keepAwake, 10000);
+  keepAwake();
+
+  var isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var needsPerm = isApple && typeof DeviceOrientationEvent !== "undefined" &&
+                  typeof DeviceOrientationEvent.requestPermission === "function";
+  if (needsPerm) {
+    $("start").style.display = "flex";
+    $("go").onclick = function(){
+      DeviceOrientationEvent.requestPermission().then(function(s){
+        if (s === "granted") { $("start").style.display = "none"; listen(); }
+        else $("warn").textContent = "Permiso denegado. Actívalo en Ajustes > Safari > Movimiento y orientación.";
+      }).catch(function(){ $("warn").textContent = "No se pudo pedir el permiso."; });
+    };
+  } else {
+    // Android y resto: se escucha directamente y, si Chrome lo permite, se piden los permisos sin bloquear
+    listen();
+    try {
+      if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission)
+        DeviceOrientationEvent.requestPermission().catch(function(){});
+    } catch(e){}
+  }
+
+  window.__test = { heel: function(){ return rawHeel; }, push: push, fromEuler: fromEuler, isUpright: function(){ return upright; } };
+})();
+</script>
+</body>
+</html>
